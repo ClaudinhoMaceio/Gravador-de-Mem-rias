@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Convite RA - Sistema de Eventos</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Bibliotecas para RA - Versões estáveis -->
+    <script src="https://aframe.io/releases/1.2.0/aframe.min.js"></script>
+    <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
+    <style>
+        .arjs-loader {
+            height: 100%; width: 100%; position: absolute; top: 0; left: 0;
+            background-color: rgba(0, 0, 0, 0.9); z-index: 9999;
+            display: flex; justify-content: center; align-items: center; color: white;
+            font-family: sans-serif;
+        }
+        .frame-overlay {
+            pointer-events: none;
+            border: 15px solid transparent;
+            border-image: linear-gradient(45deg, #ffd700, #ff8c00) 1;
+            box-shadow: inset 0 0 50px rgba(0,0,0,0.2);
+        }
+        .a-canvas { width: 100% !important; height: 100% !important; top: 0 !important; left: 0 !important; }
+        
+        .flash-effect {
+            animation: flash 0.5s ease-out;
+        }
+        @keyframes flash {
+            0% { background-color: white; opacity: 1; }
+            100% { background-color: transparent; opacity: 0; }
+        }
+        #https-warning { display: none; }
+    </style>
+</head>
+<body class="bg-gray-900 text-white font-sans overflow-x-hidden">
+
+    <!-- Aviso de Segurança -->
+    <div id="https-warning" class="bg-red-600 text-white p-2 text-center text-xs fixed top-0 w-full z-[2000]">
+        A câmara requer uma ligação HTTPS para funcionar.
+    </div>
+
+    <!-- Navegação -->
+    <nav class="p-4 bg-gray-800 flex justify-center gap-4 fixed top-0 w-full z-[1001] shadow-md">
+        <button onclick="showSection('creator')" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg font-bold transition">Gravar Convite</button>
+        <button onclick="showSection('scanner')" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 rounded-lg font-bold transition">Escanear Lembrança</button>
+    </nav>
+
+    <!-- SEÇÃO 1: CRIADOR DE CONVITE -->
+    <section id="creator-section" class="container mx-auto p-4 pt-24 flex flex-col items-center">
+        <h1 class="text-2xl font-bold mb-4 text-center text-blue-400">Gravador de Memórias</h1>
+        
+        <div id="camera-container" class="relative w-full max-w-sm aspect-[9/16] bg-black rounded-3xl overflow-hidden border-4 border-gray-700 shadow-2xl">
+            <!-- O vídeo começa mudo para facilitar o autoplay em browsers rigorosos -->
+            <video id="webcam" autoplay playsinline muted class="w-full h-full object-cover bg-gray-800"></video>
+            <div id="flash-overlay" class="absolute inset-0 z-50 pointer-events-none"></div>
+            
+            <!-- Moldura em Tempo Real -->
+            <div id="active-frame" class="absolute inset-0 frame-overlay flex flex-col justify-between p-6">
+                <div class="text-center mt-4">
+                    <p class="text-yellow-400 font-serif text-xl italic drop-shadow-md">Evento Especial</p>
+                </div>
+                <div class="text-center mb-4">
+                    <p class="text-yellow-400 font-serif text-sm bg-black/30 py-1 rounded">A moldura aparecerá na foto</p>
+                </div>
+            </div>
+
+            <div id="recording-dot" class="absolute top-4 right-4 w-4 h-4 bg-red-600 rounded-full hidden animate-pulse"></div>
+        </div>
+
+        <div class="mt-6 flex flex-col items-center gap-4">
+            <div class="flex gap-4">
+                <button id="start-btn" onclick="startRecording()" class="bg-red-600 hover:bg-red-700 px-8 py-3 rounded-full font-bold shadow-lg transition-all active:scale-95">Iniciar Gravação</button>
+                <button id="stop-btn" onclick="stopRecording()" class="bg-gray-700 hover:bg-gray-800 px-8 py-3 rounded-full font-bold hidden shadow-lg transition-all active:scale-95">Parar e Gerar Foto</button>
+            </div>
+            <p id="camera-status" class="text-xs text-gray-500">A aguardar acesso à câmara...</p>
+        </div>
+
+        <!-- RESULTADOS -->
+        <div id="result-area" class="hidden mt-8 w-full max-w-4xl bg-gray-800 p-6 rounded-xl border border-gray-700 mb-10">
+            <h2 class="text-2xl font-bold mb-6 text-center text-yellow-500">Lembrança Gerada!</h2>
+            
+            <div class="grid md:grid-cols-2 gap-8">
+                <div class="flex flex-col items-center space-y-4">
+                    <div class="bg-white p-2 rounded-lg shadow-inner w-full">
+                        <p class="text-gray-800 text-center text-xs font-bold mb-2">IMAGEM PARA IMPRESSÃO</p>
+                        <canvas id="photo-canvas" class="w-full rounded border border-gray-300"></canvas>
+                    </div>
+                    <button onclick="downloadPhoto()" class="bg-green-600 hover:bg-green-700 px-6 py-3 rounded-xl font-bold w-full flex justify-center items-center gap-2">
+                        <span>Descarregar Foto</span>
+                    </button>
+                </div>
+
+                <div class="flex flex-col items-center space-y-4">
+                    <p class="text-gray-400 text-sm font-bold uppercase">Vídeo Registado</p>
+                    <video id="recorded-video" controls class="w-full rounded-lg shadow-lg border-2 border-gray-600 bg-black"></video>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- SEÇÃO 2: SCANNER RA -->
+    <section id="scanner-section" class="hidden fixed inset-0 z-[1000] bg-black">
+        <div id="ra-loader" class="arjs-loader">
+            <div class="text-center">
+                <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-4"></div>
+                <p class="text-lg font-bold">A preparar Realidade Aumentada...</p>
+                <p class="text-sm text-gray-400">Isso pode levar alguns segundos.</p>
+            </div>
+        </div>
+        
+        <div id="scene-container" class="w-full h-full"></div>
+    </section>
+
+    <script>
+        let mediaRecorder;
+        let recordedChunks = [];
+        let mainStream;
+        let currentMimeType = '';
+
+        // Verifica se é HTTPS
+        if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost') {
+            document.getElementById('https-warning').style.display = 'block';
+        }
+
+        function getBestMimeType() {
+            const types = [
+                'video/mp4',
+                'video/webm;codecs=vp8,opus',
+                'video/webm',
+                'video/quicktime'
+            ];
+            for (let type of types) {
+                if (MediaRecorder.isTypeSupported(type)) return type;
+            }
+            return '';
+        }
+
+        async function showSection(section) {
+            if (section === 'creator') {
+                window.location.reload();
+            } else {
+                if (mainStream) {
+                    mainStream.getTracks().forEach(track => track.stop());
+                }
+                document.getElementById('creator-section').classList.add('hidden');
+                document.getElementById('scanner-section').classList.remove('hidden');
+                setTimeout(initARScene, 1000);
+            }
+        }
+
+        function initARScene() {
+            const container = document.getElementById('scene-container');
+            const videoUrl = document.getElementById('recorded-video').src;
+            
+            if (!videoUrl) {
+                alert("Por favor, grave um vídeo primeiro!");
+                window.location.reload();
+                return;
+            }
+
+            container.innerHTML = `
+                <a-scene embedded vr-mode-ui="enabled: false" arjs='sourceType: webcam; debugUIEnabled: false; trackingMethod: best;'>
+                    <a-assets>
+                        <video id="ar-video-src" src="${videoUrl}" playsinline webkit-playsinline loop crossorigin="anonymous"></video>
+                    </a-assets>
+                    <a-marker preset="hiro">
+                        <a-video src="#ar-video-src" width="1" height="1.7" rotation="-90 0 0" position="0 0 0"></a-video>
+                    </a-marker>
+                    <a-entity camera></a-entity>
+                </a-scene>
+            `;
+
+            const arVideo = document.getElementById('ar-video-src');
+            arVideo.play().catch(e => console.log("Som requer clique"));
+
+            setTimeout(() => {
+                document.getElementById('ra-loader').style.display = 'none';
+            }, 3000);
+        }
+
+        async function initCamera() {
+            const status = document.getElementById('camera-status');
+            try {
+                // Tenta primeiro apenas vídeo se houver erro com áudio
+                const constraints = { 
+                    video: { facingMode: 'user' }, 
+                    audio: true 
+                };
+                
+                mainStream = await navigator.mediaDevices.getUserMedia(constraints);
+                const videoElement = document.getElementById('webcam');
+                videoElement.srcObject = mainStream;
+                
+                videoElement.onloadedmetadata = () => {
+                    videoElement.play();
+                    status.innerText = "Câmara ativa e pronta!";
+                    status.classList.add('text-green-500');
+                };
+            } catch (err) {
+                console.error("Erro Câmera:", err);
+                status.innerText = "Erro: Sem acesso à câmara. Verifique as permissões.";
+                status.classList.add('text-red-500');
+                
+                if (err.name === 'NotAllowedError') {
+                    alert("Acesso negado. Por favor, permita o uso da câmara nas definições do seu navegador.");
+                }
+            }
+        }
+
+        function startRecording() {
+            if (!mainStream) {
+                initCamera();
+                return;
+            }
+            recordedChunks = [];
+            currentMimeType = getBestMimeType();
+            
+            try {
+                const options = currentMimeType ? { mimeType: currentMimeType } : {};
+                mediaRecorder = new MediaRecorder(mainStream, options);
+                
+                mediaRecorder.ondataavailable = (e) => {
+                    if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+                };
+
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(recordedChunks, { type: currentMimeType || 'video/mp4' });
+                    const url = URL.createObjectURL(blob);
+                    document.getElementById('recorded-video').src = url;
+                    
+                    triggerFlash();
+                    generateSnapshot();
+                    
+                    document.getElementById('result-area').classList.remove('hidden');
+                    document.getElementById('result-area').scrollIntoView({ behavior: 'smooth' });
+                };
+
+                mediaRecorder.start();
+                document.getElementById('recording-dot').classList.remove('hidden');
+                document.getElementById('start-btn').classList.add('hidden');
+                document.getElementById('stop-btn').classList.remove('hidden');
+            } catch (e) {
+                alert("Erro ao gravar: Este navegador não suporta gravação de vídeo.");
+            }
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state !== "inactive") {
+                mediaRecorder.stop();
+                document.getElementById('recording-dot').classList.add('hidden');
+                document.getElementById('start-btn').classList.remove('hidden');
+                document.getElementById('stop-btn').classList.add('hidden');
+            }
+        }
+
+        function triggerFlash() {
+            const flash = document.getElementById('flash-overlay');
+            flash.classList.add('flash-effect');
+            setTimeout(() => flash.classList.remove('flash-effect'), 500);
+        }
+
+        function generateSnapshot() {
+            const video = document.getElementById('webcam');
+            const canvas = document.getElementById('photo-canvas');
+            const ctx = canvas.getContext('2d');
+            
+            canvas.width = video.videoWidth || 720;
+            canvas.height = video.videoHeight || 1280;
+            
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            
+            ctx.strokeStyle = "#ffd700";
+            ctx.lineWidth = 40;
+            ctx.strokeRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.fillStyle = "rgba(0,0,0,0.6)";
+            ctx.fillRect(0, 0, canvas.width, 120);
+            ctx.fillRect(0, canvas.height - 120, canvas.width, 120);
+
+            ctx.fillStyle = "#ffd700";
+            ctx.font = "bold 40px serif";
+            ctx.textAlign = "center";
+            ctx.fillText("MOMENTO ETERNO", canvas.width/2, 75);
+            ctx.font = "italic 30px serif";
+            ctx.fillText("Escaneie para reviver este dia", canvas.width/2, canvas.height - 50);
+        }
+
+        function downloadPhoto() {
+            const canvas = document.getElementById('photo-canvas');
+            const link = document.createElement('a');
+            link.download = 'convite_ra.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        }
+
+        // Tentar iniciar a câmara logo ao carregar
+        window.addEventListener('load', initCamera);
+    </script>
+</body>
+</html>
